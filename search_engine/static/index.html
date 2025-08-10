@@ -1,0 +1,90 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BM25 Search</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 24px; }
+    h1 { margin: 0 0 12px; }
+    .row { display: flex; gap: 12px; margin-bottom: 12px; }
+    input[type=text] { flex: 1; padding: 10px; font-size: 16px; }
+    button { padding: 10px 14px; font-size: 16px; cursor: pointer; }
+    .result { padding: 10px 12px; border: 1px solid #ddd; border-radius: 8px; margin-bottom: 10px; }
+    .muted { color: #666; font-size: 12px; }
+    textarea { width: 100%; height: 100px; }
+    .panel { border: 1px solid #eee; padding: 12px; border-radius: 8px; margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <h1>BM25 Search</h1>
+  <div class="row">
+    <input id="q" type="text" placeholder="Search..." />
+    <button onclick="search()">Search</button>
+  </div>
+  <div id="results"></div>
+
+  <div class="panel">
+    <h3>Ingest documents</h3>
+    <p class="muted">Provide JSON array of {id, title, content}.</p>
+    <textarea id="ingest"></textarea>
+    <div class="row">
+      <button onclick="ingestDocs()">POST /api/documents</button>
+    </div>
+    <div id="ingest-status" class="muted"></div>
+  </div>
+
+  <script>
+    async function search() {
+      const q = document.getElementById('q').value.trim();
+      if (!q) return;
+      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+      const data = await res.json();
+      const container = document.getElementById('results');
+      container.innerHTML = '';
+      if (!Array.isArray(data) || data.length === 0) {
+        container.textContent = 'No results';
+        return;
+      }
+      for (const item of data) {
+        const div = document.createElement('div');
+        div.className = 'result';
+        div.innerHTML = `<div><strong>${escapeHtml(item.title || item.id)}</strong></div>
+                         <div class="muted">score: ${item.score.toFixed(4)}</div>
+                         <div>${escapeHtml(item.snippet)}</div>`;
+        container.appendChild(div);
+      }
+    }
+
+    async function ingestDocs() {
+      const raw = document.getElementById('ingest').value.trim();
+      let payload;
+      try {
+        payload = JSON.parse(raw || '[]');
+      } catch (e) {
+        setIngestStatus('Invalid JSON');
+        return;
+      }
+      try {
+        const res = await fetch('/api/documents', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        setIngestStatus(`Added: ${data.added ?? 0}`);
+      } catch (e) {
+        setIngestStatus('Error ingesting');
+      }
+    }
+
+    function setIngestStatus(msg) {
+      document.getElementById('ingest-status').textContent = msg;
+    }
+
+    function escapeHtml(str) {
+      return (str || '').replace(/[&<>"']/g, function(c) {
+        return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]);
+      });
+    }
+  </script>
+</body>
+</html>
